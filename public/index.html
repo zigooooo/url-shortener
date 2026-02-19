@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Snip — URL Shortener</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: #1e1e2e;
+      --accent: #c8f135;
+      --accent2: #7c3aed;
+      --text: #f0f0f5;
+      --muted: #6b6b80;
+      --error: #ff4f6a;
+      --radius: 14px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      overflow-x: hidden;
+    }
+
+    /* Background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(200,241,53,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(200,241,53,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Glow blob */
+    body::after {
+      content: '';
+      position: fixed;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(124,58,237,0.12) 0%, transparent 70%);
+      top: -100px;
+      right: -100px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 3rem;
+      animation: fadeDown 0.6s ease both;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 1rem;
+    }
+
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo-icon svg { width: 22px; height: 22px; }
+
+    h1 {
+      font-size: 3.5rem;
+      font-weight: 800;
+      letter-spacing: -2px;
+      line-height: 1;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 1rem;
+      font-weight: 400;
+      margin-top: 0.5rem;
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2rem;
+      animation: fadeUp 0.6s 0.1s ease both;
+    }
+
+    .input-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="url"] {
+      flex: 1;
+      min-width: 0;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1.2rem;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.9rem;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input[type="url"]::placeholder { color: var(--muted); }
+
+    input[type="url"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(200,241,53,0.1);
+    }
+
+    button.shorten-btn {
+      background: var(--accent);
+      color: #0a0a0f;
+      border: none;
+      border-radius: 10px;
+      padding: 0.85rem 1.5rem;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+
+    button.shorten-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(200,241,53,0.3);
+    }
+
+    button.shorten-btn:active { transform: translateY(0); }
+
+    button.shorten-btn.loading {
+      opacity: 0.7;
+      pointer-events: none;
+    }
+
+    /* Error */
+    .error-msg {
+      color: var(--error);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.82rem;
+      margin-top: 0.75rem;
+      display: none;
+      animation: shake 0.3s ease;
+    }
+
+    .error-msg.show { display: block; }
+
+    /* Result */
+    .result-box {
+      margin-top: 1.5rem;
+      background: var(--bg);
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      padding: 1.2rem;
+      display: none;
+      animation: fadeUp 0.3s ease both;
+    }
+
+    .result-box.show { display: block; }
+
+    .result-label {
+      font-size: 0.72rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--accent);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 0.5rem;
+    }
+
+    .result-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .short-url {
+      flex: 1;
+      font-family: 'DM Mono', monospace;
+      font-size: 1rem;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .short-url a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .short-url a:hover { text-decoration: underline; }
+
+    .copy-btn {
+      background: var(--border);
+      border: none;
+      border-radius: 8px;
+      padding: 0.5rem 0.9rem;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+      white-space: nowrap;
+    }
+
+    .copy-btn:hover { background: var(--accent); color: #0a0a0f; }
+    .copy-btn.copied { background: var(--accent); color: #0a0a0f; }
+
+    /* History */
+    .history-section {
+      margin-top: 2.5rem;
+      animation: fadeUp 0.6s 0.2s ease both;
+    }
+
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .history-title {
+      font-size: 0.72rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .clear-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .clear-btn:hover { color: var(--error); }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1.1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      animation: fadeUp 0.3s ease both;
+    }
+
+    .history-item-left { flex: 1; min-width: 0; }
+
+    .history-original {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-short {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.88rem;
+      color: var(--accent);
+      margin-top: 2px;
+    }
+
+    .history-short a { color: inherit; text-decoration: none; }
+    .history-short a:hover { text-decoration: underline; }
+
+    .history-copy {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.3rem 0.6rem;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .history-copy:hover { border-color: var(--accent); color: var(--accent); }
+
+    .empty-history {
+      text-align: center;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.82rem;
+      padding: 1.5rem;
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 2.5rem;
+      text-align: center;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      animation: fadeUp 0.6s 0.3s ease both;
+    }
+
+    /* Animations */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+
+    @media (max-width: 480px) {
+      h1 { font-size: 2.5rem; }
+      .input-group { flex-direction: column; }
+      button.shorten-btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <header>
+      <div class="logo">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#0a0a0f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+        </div>
+        <span style="font-size:1.4rem; font-weight:800; letter-spacing:-1px;">CUT it</span>
+      </div>
+      <h1>Make it <span>short.</span></h1>
+      <p class="subtitle">// paste a long url. get a snappy one.</p>
+    </header>
+
+    <div class="card">
+      <div class="input-group">
+        <input type="url" id="urlInput" placeholder="https://your-very-long-url.com/goes/here" autocomplete="off" />
+        <button class="shorten-btn" id="shortenBtn" onclick="shortenURL()">CUT it →</button>
+      </div>
+      <p class="error-msg" id="errorMsg"></p>
+      <div class="result-box" id="resultBox">
+        <div class="result-label">✦ your short link</div>
+        <div class="result-row">
+          <div class="short-url" id="shortUrlDisplay"></div>
+          <button class="copy-btn" id="copyBtn" onclick="copyURL()">copy</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="history-section" id="historySection">
+      <div class="history-header">
+        <span class="history-title">✦ recent links</span>
+        <button class="clear-btn" onclick="clearHistory()">clear all</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </div>
+
+    <footer>
+      <bold>built by zigoo · CUT the url</bold>
+     </footer>
+  </div>
+
+  <script>
+    const BASE = window.location.origin;
+    let currentShortURL = '';
+
+    async function shortenURL() {
+      const input = document.getElementById('urlInput');
+      const btn = document.getElementById('shortenBtn');
+      const errorMsg = document.getElementById('errorMsg');
+      const resultBox = document.getElementById('resultBox');
+      const url = input.value.trim();
+
+      // Hide previous
+      errorMsg.classList.remove('show');
+      resultBox.classList.remove('show');
+
+      if (!url) return showError('Please enter a URL');
+      if (!isValidURL(url)) return showError('Please enter a valid URL (include https://)');
+
+      btn.textContent = 'Snipping...';
+      btn.classList.add('loading');
+
+      try {
+        const res = await fetch(`${BASE}/url`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || 'Something went wrong');
+
+        const shortURL = `${BASE}/${data.id}`;
+        currentShortURL = shortURL;
+
+        document.getElementById('shortUrlDisplay').innerHTML =
+          `<a href="${shortURL}" target="_blank">${shortURL}</a>`;
+        resultBox.classList.add('show');
+
+        saveToHistory(url, shortURL);
+        renderHistory();
+
+        input.value = '';
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.textContent = 'Snip it →';
+        btn.classList.remove('loading');
+      }
+    }
+
+    function copyURL() {
+      if (!currentShortURL) return;
+      navigator.clipboard.writeText(currentShortURL).then(() => {
+        const btn = document.getElementById('copyBtn');
+        btn.textContent = '✓ copied!';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = 'copy'; btn.classList.remove('copied'); }, 2000);
+      });
+    }
+
+    function copyHistoryURL(url, btn) {
+      navigator.clipboard.writeText(url).then(() => {
+        btn.textContent = '✓';
+        setTimeout(() => { btn.textContent = 'copy'; }, 2000);
+      });
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errorMsg');
+      el.textContent = '⚠ ' + msg;
+      el.classList.add('show');
+    }
+
+    function isValidURL(str) {
+      try { new URL(str); return true; } catch { return false; }
+    }
+
+    function saveToHistory(original, short) {
+      const history = JSON.parse(localStorage.getItem('snip_history') || '[]');
+      history.unshift({ original, short, time: Date.now() });
+      localStorage.setItem('snip_history', JSON.stringify(history.slice(0, 10)));
+    }
+
+    function clearHistory() {
+      localStorage.removeItem('snip_history');
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const history = JSON.parse(localStorage.getItem('snip_history') || '[]');
+      const list = document.getElementById('historyList');
+
+      if (history.length === 0) {
+        list.innerHTML = '<div class="empty-history">no links yet — snip your first one above</div>';
+        return;
+      }
+
+      list.innerHTML = history.map((item, i) => `
+        <div class="history-item" style="animation-delay:${i * 0.05}s">
+          <div class="history-item-left">
+            <div class="history-original">${item.original}</div>
+            <div class="history-short"><a href="${item.short}" target="_blank">${item.short}</a></div>
+          </div>
+          <button class="history-copy" onclick="copyHistoryURL('${item.short}', this)">copy</button>
+        </div>
+      `).join('');
+    }
+
+    // Enter key support
+    document.getElementById('urlInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') shortenURL();
+    });
+
+    // Init
+    renderHistory();
+  </script>
+</body>
+</html>
